@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Good Dog! — Park Dash</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#7dd3fc;font-family:ui-rounded,"Trebuchet MS",system-ui,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;color:#17324d}.top{position:absolute;top:max(14px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center}.pill{height:48px;min-width:112px;padding:8px 15px;border:3px solid #17324d;border-radius:16px;background:#fffdf4;box-shadow:0 5px 0 #17324d;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;font-size:20px}.pill small{display:block;font-size:10px;letter-spacing:.12em;color:#667d91}.meter{width:130px;height:26px;border:3px solid #17324d;border-radius:13px;background:#dff1f2;overflow:hidden}.meter i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff8b5c,#ffd84d);border-radius:9px;transition:width .25s}
+#levelBadge{position:absolute;top:82px;left:50%;transform:translateX(-50%);font-weight:900;font-size:14px;text-transform:uppercase;letter-spacing:.15em;background:#fffdf4;border:2px solid #17324d;border-radius:12px;padding:7px 12px}
+#panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:auto;background:rgba(35,99,116,.18)}.card{width:min(420px,calc(100vw - 32px));text-align:center;padding:26px 24px 22px;border:4px solid #17324d;border-radius:26px;background:#fffdf4;box-shadow:0 10px 0 #17324d}.card h1{margin:0;font-size:42px;line-height:.95;color:#17324d}.card h1 span{color:#ef7651}.card p{margin:12px 0 18px;color:#5e7587;font-weight:800}.button{border:3px solid #17324d;border-radius:14px;background:#ffd84d;box-shadow:0 5px 0 #17324d;color:#17324d;font-weight:1000;font-size:18px;padding:12px 28px;cursor:pointer}.button:active{transform:translateY(4px);box-shadow:0 1px 0 #17324d}.hidden{display:none!important}
+#controls{position:absolute;inset:auto 18px max(16px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;pointer-events:none}.ctrl{width:74px;height:74px;border:3px solid #17324d;border-radius:50%;background:rgba(255,253,244,.92);box-shadow:0 5px 0 #17324d;pointer-events:auto;display:flex;align-items:center;justify-content:center;font-size:31px;font-weight:1000;color:#17324d;user-select:none}.ctrl:active{transform:translateY(4px);box-shadow:0 1px 0 #17324d}
+@media(min-width:700px){#controls{opacity:.75}}@media(max-width:520px){.top{gap:6px}.pill{min-width:88px;height:44px;font-size:17px;padding:6px 8px}.meter{width:90px}.card h1{font-size:36px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="top"><div class="pill"><span>🦴</span><div><small>BONES</small><b id="bones">0</b></div></div><div class="pill" style="min-width:140px"><div><small>HAPPY</small><div class="meter"><i id="happy"></i></div></div></div><div class="pill"><span>🏆</span><div><small>SCORE</small><b id="score">0</b></div></div></div><div id="levelBadge">Sunny Park</div><div id="controls"><div id="left" class="ctrl">←</div><div id="right" class="ctrl">→</div></div></div>
+<div id="panel"><div class="card"><h1>GOOD <span>DOG!</span></h1><p id="subtitle">Run the sunny park. Grab bones. Dodge the puddles!</p><button id="start" class="button">LET'S PLAY</button></div></div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W,H,dpr,playing=false,paused=false,last=0,keys={},time=0,score=0,bones=0,happy=100,scroll=0,level=0,spawn=0;
+const panel=document.getElementById('panel'),start=document.getElementById('start'),subtitle=document.getElementById('subtitle');
+const dog={x:0,y:0,w:82,h:58,vx:0,anim:0};let items=[];let clouds=[];
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);dog.y=H*.68-dog.h/2;if(dog.x===0||dog.x>W)dog.x=W*.5;clouds=Array.from({length:7},(_,i)=>({x:(i*W/6)%W,y:50+(i*67)%180,s:24+(i%3)*10}));}
+addEventListener('resize',resize);resize();
+function reset(){score=0;bones=0;happy=100;time=0;scroll=0;spawn=0;items=[];dog.x=W*.5;dog.vx=0;dog.anim=0;updateHUD()}
+function updateHUD(){document.getElementById('bones').textContent=bones;document.getElementById('score').textContent=Math.floor(score);document.getElementById('happy').style.width=happy+'%'}
+function roundRect(x,y,w,h,r,c){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=c;ctx.fill()}
+function drawCloud(c){ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(c.x,c.y,c.s*.55,0,7);ctx.arc(c.x+c.s*.55,c.y-c.s*.1,c.s*.7,0,7);ctx.arc(c.x+c.s*1.15,c.y,c.s*.55,0,7);ctx.fill()}
+function drawDog(x,y){const run=Math.sin(dog.anim)*5;ctx.save();ctx.translate(x,y);ctx.rotate(dog.vx*.002);
+ctx.fillStyle='#17324d';ctx.beginPath();ctx.ellipse(-29,18,12,7,0,0,7);ctx.ellipse(27,18,12,7,0,0,7);ctx.fill();
+ctx.fillStyle='#d97745';ctx.beginPath();ctx.ellipse(0,0,dog.w*.5,dog.h*.48,0,0,7);ctx.fill();ctx.fillStyle='#f2a56f';ctx.beginPath();ctx.ellipse(-17,-5,24,23,0,0,7);ctx.fill();
+ctx.fillStyle='#d97745';ctx.beginPath();ctx.ellipse(-34,-15,15,24,-.5,0,7);ctx.fill();ctx.fillStyle='#f6be86';ctx.beginPath();ctx.ellipse(-43,-13,7,15,-.5,0,7);ctx.fill();
+ctx.fillStyle='#17324d';ctx.beginPath();ctx.arc(13,-19,5,0,7);ctx.arc(-7,-20,3,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(14,-20,2,0,7);ctx.fill();ctx.strokeStyle='#17324d';ctx.lineWidth=3;ctx.beginPath();ctx.arc(-31,-4,10,.2,1.7);ctx.stroke();
+ctx.fillStyle='#d97745';ctx.beginPath();ctx.ellipse(-45,6,12,15,-.7,0,7);ctx.fill();
+ctx.fillStyle='#17324d';ctx.beginPath();ctx.ellipse(-8,-9,5,4,0,0,7);ctx.fill();ctx.strokeStyle='#17324d';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-2,18);ctx.lineTo(-2,29+run);ctx.moveTo(25,18);ctx.lineTo(25,29-run);ctx.stroke();ctx.restore()}
+function drawBone(x,y,r){ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(time*3+x)*.12);ctx.fillStyle='#fff1b8';ctx.strokeStyle='#17324d';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(-18,-7,36,14,7);ctx.fill();ctx.stroke();for(const s of [-1,1])for(const v of [-1,1]){ctx.beginPath();ctx.arc(s*22,v*9,8,0,7);ctx.fill();ctx.stroke()}ctx.restore()}
+function drawPuddle(x,y){ctx.save();ctx.translate(x,y);ctx.fillStyle='#62a9c9';ctx.strokeStyle='#17324d';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,38,15,.08,0,7);ctx.fill();ctx.stroke();ctx.fillStyle='rgba(255,255,255,.55)';ctx.beginPath();ctx.ellipse(-10,-3,12,4,0,0,7);ctx.fill();ctx.restore()}
+function draw(){ctx.clearRect(0,0,W,H);const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,'#79cff0');sky.addColorStop(.62,'#bfe9dc');sky.addColorStop(1,'#79b94f');ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);for(const c of clouds){c.x-=.12;if(c.x<-100)c.x=W+80;drawCloud(c)}
+ctx.fillStyle='#63a64b';ctx.beginPath();ctx.moveTo(0,H*.72);ctx.quadraticCurveTo(W*.25,H*.58,W*.5,H*.72);ctx.quadraticCurveTo(W*.75,H*.86,W,H*.68);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();ctx.fillStyle='#89c85a';ctx.fillRect(0,H*.75,W,H*.25);
+ctx.strokeStyle='#70b650';ctx.lineWidth=3;for(let i=-50;i<W+50;i+=38){for(let j=0;j<3;j++){const x=(i-scroll*(.35+j*.08))%(W+100)-50,y=H*.78+j*55+((i+j*19)%20);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-4,y-9);ctx.moveTo(x,y);ctx.lineTo(x+5,y-8);ctx.stroke()}}
+for(const it of items){if(it.type==='bone')drawBone(it.x,it.y,20);else drawPuddle(it.x,it.y)}drawDog(dog.x,dog.y)}
+function spawnItem(){const lane=Math.random();const type=Math.random()<.38?'puddle':'bone';items.push({type,x:40+Math.random()*Math.max(80,W-80),y:H*.9+20,lane,z:0})}
+function update(dt){if(!playing||paused)return;time+=dt;scroll+=dt*120;dog.anim+=dt*(8+score*.005);const dir=(keys.ArrowLeft||keys.KeyA||keys.touchLeft?-1:0)+(keys.ArrowRight||keys.KeyD||keys.touchRight?1:0);dog.vx+=dir*dt*1500;dog.vx*=Math.pow(.001,dt);dog.x=Math.max(55,Math.min(W-55,dog.x+dog.vx*dt));spawn-=dt;if(spawn<=0){spawnItem();spawn=Math.max(.55,1.25-score*.012)*(1-(Math.random()*.3))}level=Math.floor(score/20);document.getElementById('levelBadge').textContent=level?'Level '+(level+1)+' — Park Dash':'Sunny Park';
+for(let i=items.length-1;i>=0;i--){const it=items[i];it.z+=dt*(.55+score*.006);it.y=H*.72+(H*.28)*it.z;if(it.z>.98){items.splice(i,1);continue}const dx=it.x-dog.x,dy=it.y-dog.y;if(Math.abs(dx)<42&&Math.abs(dy)<42){if(it.type==='bone'){bones++;score+=10;happy=Math.min(100,happy+4)}else{score=Math.max(0,score-5);happy=Math.max(0,happy-18)}items.splice(i,1);updateHUD();if(happy<=0)endGame()}}score+=dt*2;happy=Math.max(0,happy-dt*.55);updateHUD();if(happy<=0)endGame()}
+function endGame(){playing=false;paused=true;subtitle.textContent=`You scored ${Math.floor(score)} points and found ${bones} bones!`;start.textContent='PLAY AGAIN';panel.classList.remove('hidden')}
+function loop(t){const dt=Math.min(.033,(t-last)/1000||0);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+start.onclick=()=>{reset();playing=true;paused=false;panel.classList.add('hidden')};addEventListener('keydown',e=>{keys[e.code||e.key]=true;if(e.code==='Space'||e.key===' ')e.preventDefault()});addEventListener('keyup',e=>{keys[e.code||e.key]=false});
+function bindTouch(el,name){el.addEventListener('pointerdown',e=>{e.preventPreventDefault?.();keys[name]=true;el.setPointerCapture(e.pointerId)});el.addEventListener('pointerup',()=>keys[name]=false);el.addEventListener('pointercancel',()=>keys[name]=false)}bindTouch(document.getElementById('left'),'touchLeft');bindTouch(document.getElementById('right'),'touchRight');
+</script></body></html>
